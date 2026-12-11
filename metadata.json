@@ -1,0 +1,6 @@
+{
+  "name": "SYGMA TUNNEL FIRE & EVACUATION AI",
+  "description": "Plataforma integrada de engenharia para modelagem de incêndios, dinâmica de fumaça, ventilação e evacuação em túneis — SYGMA SMS AIS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

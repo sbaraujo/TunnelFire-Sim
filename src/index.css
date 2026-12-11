@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #F8FAFC;
+    color: #0A2540;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  html.theme-dark body {
+    background-color: #09121F;
+    color: #E2E8F0;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp Night Mode Surface & Engineering Typography Mapping */
+html.theme-dark .bg-\[\#F8FAFC\] {
+  background-color: #09121F !important;
+}
+
+html.theme-dark .bg-white {
+  background-color: #0F1B2D !important;
+}
+
+html.theme-dark .bg-slate-50 {
+  background-color: #132238 !important;
+}
+
+html.theme-dark .border-slate-200,
+html.theme-dark .border-slate-100,
+html.theme-dark .border-slate-300 {
+  border-color: #21344F !important;
+}
+
+html.theme-dark .divide-slate-100 > :not(:last-child) {
+  border-color: #1B2D45 !important;
+}
+
+html.theme-dark .text-\[\#0A2540\] {
+  color: #E8F0FA !important;
+}
+
+html.theme-dark .text-slate-700,
+html.theme-dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+
+html.theme-dark .text-slate-500,
+html.theme-dark .text-slate-400 {
+  color: #94A3B8 !important;
+}
+
+html.theme-dark input:not([type="checkbox"]):not([type="range"]),
+html.theme-dark select,
+html.theme-dark textarea {
+  background-color: #091424 !important;
+  color: #F1F5F9 !important;
+  border-color: #2A4060 !important;
+}
+
+html.theme-dark svg.bg-white {
+  background-color: #0B1626 !important;
+}
+
+html.theme-dark svg .fill-\[\#0A2540\] {
+  fill: #E2E8F0 !important;
+}
+
+html.theme-dark svg .fill-slate-600,
+html.theme-dark svg .fill-slate-500 {
+  fill: #94A3B8 !important;
+}
+
+html.theme-dark .hover\:bg-slate-50:hover {
+  background-color: #182942 !important;
+}
+
+@media print {
+  html.theme-dark body,
+  html.theme-dark .bg-white,
+  html.theme-dark .bg-\[\#F8FAFC\] {
+    background-color: #FFFFFF !important;
+    color: #0A2540 !important;
+  }
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}

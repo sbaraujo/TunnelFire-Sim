@@ -1,0 +1,39 @@
+{
+  "appId": "com.sygmasmsais.tunnelfire",
+  "productName": "SYGMA TUNNEL FIRE & EVACUATION AI",
+  "copyright": "Copyright © 2026 SYGMA SMS AIS",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/**/*",
+    "public/**/*",
+    "electron/**/*",
+    "src/**/*",
+    "server.ts",
+    "package.json",
+    "node_modules/sql.js/dist/sql-wasm.wasm"
+  ],
+  "win": {
+    "icon": "public/assets/aistudio/homeworkdirartifactsimagine_images513514f1-e200-493e-818b-c92b8a-2_3dde8eb8.jpg",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true
+  },
+  "portable": {
+    "artifactName": "SYGMA-Tunnel-Fire-AI-Portable-x64.exe"
+  }
+}
