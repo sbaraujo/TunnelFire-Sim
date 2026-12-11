@@ -179,8 +179,21 @@ export function UserManualWorkspace() {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#0A2540] text-white rounded-md hover:bg-[#12365c]"
           >
             <Printer className="w-3.5 h-3.5" />
-            Imprimir Manual
+            Exportar Manual em PDF / Impressão (NFPA 502)
           </button>
+        </div>
+      </div>
+
+      {/* Print-Only Cover Banner for A4 PDF Output */}
+      <div className="hidden print:block border-b-2 border-[#0A2540] pb-3 mb-4">
+        <div className="text-xs font-bold text-[#0086A8]">
+          SYGMA SMS AIS · MANUAL TÉCNICO DE ENGENHARIA E CONFORMIDADE NFPA 502
+        </div>
+        <div className="text-lg font-bold text-[#0A2540]">
+          SYGMA TUNNEL FIRE &amp; EVACUATION AI — Guia de Operação e Auditoria Normativa
+        </div>
+        <div className="text-[11px] text-slate-600">
+          Edição Offline para Impressão / PDF · Referências: NFPA 502, PIARC, ABNT NBR 15661 / 15981, Diretiva 2004/54/CE
         </div>
       </div>
 
@@ -323,6 +336,57 @@ export function UserManualWorkspace() {
               <li>Exporte o Dossiê Completo em <strong>DOCX</strong> e a Planilha de Cálculos multi-abas em <strong>XLSX</strong> para auditoria de projeto.</li>
             </ul>
           </div>
+        </div>
+      </div>
+
+      {/* NFPA 502 Printable Compliance Reference Annex */}
+      <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3 print:break-inside-avoid">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h3 className="text-sm font-semibold text-[#0A2540]">
+            Anexo Normativo NFPA 502 para Impressão / Auditoria Técnica
+          </h3>
+          <span className="text-[11px] font-mono text-slate-500">
+            Referência: NFPA 502 (Standard for Road Tunnels, Bridges, and Other Limited Access Highways)
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 text-left text-slate-500">
+                <th className="py-2 pr-3 font-medium">Seção / Critério NFPA 502</th>
+                <th className="py-2 pr-3 font-medium">Exigência de Engenharia</th>
+                <th className="py-2 font-medium">Verificação no SYGMA AI</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tr>
+                <td className="py-2 pr-3 font-semibold text-[#0A2540]">Cap. 7 / Tabela 7.2 — Categorias X, A, B, C, D</td>
+                <td className="py-2 pr-3">Classificação por extensão do túnel (&lt;90 m até &ge;1.000 m), TMDA e cargas perigosas.</td>
+                <td className="py-2">Classificação automática na aba Proteção, Estrutural &amp; QRA.</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-3 font-semibold text-[#0A2540]">§7.16.6 — Saídas de Emergência</td>
+                <td className="py-2 pr-3">Espaçamento máximo de 300 m entre saídas/galerias transversais para Categorias B, C e D.</td>
+                <td className="py-2">Validado em Geometria &amp; CAD 2D e na matriz NFPA 502.</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-3 font-semibold text-[#0A2540]">§11.4 &amp; Anexo D — Velocidade Crítica</td>
+                <td className="py-2 pr-3">Controle de back-layering (0,0 m) com fator de inclinação Kg e empuxo efetivo.</td>
+                <td className="py-2">Cálculo simultâneo NFPA 502 / Kennedy, Wu &amp; Bakar, Oka &amp; Atkinson e Thomas.</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-3 font-semibold text-[#0A2540]">Anexo B — Tenabilidade &amp; ASET/RSET</td>
+                <td className="py-2 pr-3">Visibilidade, temperatura e toxicidade (FED) compatíveis com evacuação segura.</td>
+                <td className="py-2">Motor ABM (SFM / CA) com Purser FED e proibição de escadas para cadeirantes.</td>
+              </tr>
+              <tr>
+                <td className="py-2 pr-3 font-semibold text-[#0A2540]">§7.3 &amp; §4.3 — Estrutural RWS e QRA F-N</td>
+                <td className="py-2 pr-3">Resistência estrutural sob curva térmica severa e avaliação quantitativa de risco (QRA).</td>
+                <td className="py-2">Solver térmico 1D (Fourier/spalling) + Curva F-N log-log com limites ALARP.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

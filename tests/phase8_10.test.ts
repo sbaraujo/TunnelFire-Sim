@@ -52,7 +52,7 @@ test('ReportExporters: builds valid OOXML .docx and 5-sheet .xlsx buffers', asyn
   };
 
   const docxBytes = await buildEngineeringDocxBuffer(bundle);
-  assert.ok(docxBytes.byteLength > 4000);
+  assert.ok(docxBytes.byteLength > 4500);
   assert.equal(docxBytes[0], 0x50); // 'P'
   assert.equal(docxBytes[1], 0x4b); // 'K' (ZIP OOXML)
 
@@ -68,6 +68,12 @@ test('ReportExporters: builds valid OOXML .docx and 5-sheet .xlsx buffers', asyn
   ]);
   const agentRows = XLSX.utils.sheet_to_json(wb.Sheets['Evacuacao_Agentes']);
   assert.equal(agentRows.length, 40);
+
+  const qraAoA = XLSX.utils.sheet_to_json(wb.Sheets['QRA_FN_Estrutural'], { header: 1 }) as Array<
+    Array<string | number>
+  >;
+  assert.ok(qraAoA.some((row) => row.includes('Categoria_NFPA_502')));
+  assert.ok(qraAoA.some((row) => row.includes('Auditoria Normativa NFPA 502')));
 });
 
 test('Assets & Phase 10 Packaging: splash screen, icon, and Electron configs exist', () => {

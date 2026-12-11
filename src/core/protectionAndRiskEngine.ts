@@ -290,81 +290,205 @@ export function computeProtectionAndRiskAnalysis(
     singlePointsOfFailure.push('Saídas transversais sem pressurização diferencial para contenção de fumaça.');
   }
 
-  // 5. QRA — Event Tree & F-N Curve (PIARC / OECD Reference Rates — ESTIMATED)
+  // 5. QRA — Detailed 10-Branch Event Tree, Fatality Assessment, F-N Curve & NFPA 502 Audit
   const lenKm = Math.max(0.1, geometry.lengthM / 1000);
   const annualVehKm = config.qra.aadtVehiclesDay * 365 * lenKm;
   const hgvFrac = Math.min(0.6, Math.max(0, config.qra.hgvSharePct / 100));
-  const pcVehKm = annualVehKm * (1 - hgvFrac);
+  const busFrac = 0.04; // Standard intercity/urban bus share of fleet
+  const pcFrac = Math.max(0.3, 1 - hgvFrac - busFrac);
+
+  const pcVehKm = annualVehKm * pcFrac;
+  const busVehKm = annualVehKm * busFrac;
   const hgvVehKm = annualVehKm * hgvFrac;
 
-  // PIARC / OECD base tunnel fire frequencies per 10^8 veh-km:
-  // Passenger cars ~1.5e-8 / veh-km; HGVs ~6.0e-8 / veh-km; DG tanker uplift if permitted
+  // PIARC / OECD base tunnel fire frequencies per 10^8 veh-km (ESTIMATED)
   const fPc = pcVehKm * 1.5e-8;
+  const fBus = busVehKm * 3.8e-8;
   const fHgv = hgvVehKm * 6.0e-8;
   const fDg = config.qra.dangerousGoodsAllowed ? hgvVehKm * 0.04 * 8.0e-8 : 0;
-  const baseAnnualFireFrequency = fPc + fHgv + fDg;
+  const baseAnnualFireFrequency = fPc + fBus + fHgv + fDg;
 
   const pCongestion = Math.min(0.45, Math.max(0.03, config.qra.congestionHoursDay / 24));
-  const pVentFail = Math.max(0.005, 1 - ventilationAvailabilityPct / 100);
+  const pFreeFlow = 1 - pCongestion;
+  const pVentFail = Math.max(0.004, 1 - ventilationAvailabilityPct / 100);
+  const pVentOk = 1 - pVentFail;
   const pSupFail = fffsActive ? Math.max(0.02, 1 - fffsAvailabilityPct / 100) : 1.0;
+  const pSupOk = 1 - pSupFail;
+  const pExitFail = config.redundancy.pressurizedCrossPassages ? 0.015 : 0.14;
+  const pExitOk = 1 - pExitFail;
 
-  const baseIncap = Math.max(0, evacuation.incapacitatedCount);
-  const busScale = Math.max(1, config.qra.peakOccupancyPerBus / 35);
+  // Couple fatality magnitude N to ABM incapacitation, ASET/RSET margin, and vehicle occupancy
+  const abmIncap = Math.max(0, evacuation.incapacitatedCount);
+  const marginDeficitFactor =
+    evacuation.safetyMarginS < 0 ? Math.min(2.2, 1 + Math.abs(evacuation.safetyMarginS) / 180) : 1.0;
+  const busScale = Math.max(0.8, config.qra.peakOccupancyPerBus / 40);
+  const egressSpacingM = (() => {
+    const exits = geometry.elements
+      .filter((el) => el.type === 'cross_passage' || el.type === 'emergency_exit' || el.type === 'refuge_area')
+      .map((el) => el.chainageM)
+      .sort((a, b) => a - b);
+    const pts = [0, ...exits, geometry.lengthM];
+    let maxGap = 0;
+    for (let i = 1; i < pts.length; i++) maxGap = Math.max(maxGap, pts[i] - pts[i - 1]);
+    return maxGap;
+  })();
+  const spacingPenalty = egressSpacingM > 300 ? 1.35 : 1.0;
 
-  const eventTreeBranches = [
+  interface RawBranch {
+    id: string;
+    label: string;
+    vehicleClass: 'Passeio/BEV' | 'Ônibus' | 'HGV Carga' | 'Tanque/Múltiplo';
+    mitigationState: string;
+    annualFrequency: number;
+    baselineFrequency: number;
+    estimatedFatalitiesN: number;
+  }
+
+  const rawBranches: RawBranch[] = [
     {
-      id: 'b1-pc-controlled',
-      label: 'Incêndio Leve (Passeio) · Fluxo Livre + Ventilação OK',
-      annualFrequency: fPc * (1 - pCongestion) * (1 - pVentFail),
-      estimatedFatalitiesN: Math.max(0, Math.round(baseIncap * 0.1)),
+      id: 'et-01-pc-free-ok',
+      label: 'Passeio/BEV · Fluxo livre, ventilação e saídas operacionais',
+      vehicleClass: 'Passeio/BEV',
+      mitigationState: 'Ventilação OK + Auto-resgate',
+      annualFrequency: fPc * pFreeFlow * pVentOk,
+      baselineFrequency: fPc * pFreeFlow * 0.75,
+      estimatedFatalitiesN: 0,
     },
     {
-      id: 'b2-pc-congested-fail',
-      label: 'Incêndio Passeio/Ônibus · Congestionamento + Falha Ventilação',
-      annualFrequency: fPc * pCongestion * pVentFail,
-      estimatedFatalitiesN: Math.max(1, Math.round((baseIncap + 3) * busScale)),
+      id: 'et-02-pc-cong-ok',
+      label: 'Passeio/BEV · Congestionamento com ventilação e detecção ativas',
+      vehicleClass: 'Passeio/BEV',
+      mitigationState: 'Ventilação OK + Saídas OK',
+      annualFrequency: fPc * pCongestion * pVentOk * pExitOk,
+      baselineFrequency: fPc * pCongestion * 0.45,
+      estimatedFatalitiesN: Math.max(1, Math.round((abmIncap * 0.15 + 1) * spacingPenalty)),
     },
     {
-      id: 'b3-hgv-controlled',
-      label: 'Incêndio HGV · Ventilação & Rotas Operacionais',
-      annualFrequency: fHgv * (1 - pVentFail) * (1 - pSupFail * 0.4),
-      estimatedFatalitiesN: Math.max(1, Math.round(baseIncap * 0.7 + 1)),
+      id: 'et-03-pc-cong-fail',
+      label: 'Passeio/BEV · Congestionamento com falha de controle de fumaça',
+      vehicleClass: 'Passeio/BEV',
+      mitigationState: 'Falha Ventilação / Back-layering',
+      annualFrequency: fPc * pCongestion * (pVentFail + pVentOk * pExitFail),
+      baselineFrequency: fPc * pCongestion * 0.55,
+      estimatedFatalitiesN: Math.max(3, Math.round((abmIncap * 0.45 + 3) * marginDeficitFactor * spacingPenalty)),
     },
     {
-      id: 'b4-hgv-congested-ventfail',
-      label: 'Incêndio HGV Severo · Congestionamento + Falha Ventilação/FFFS',
-      annualFrequency: fHgv * pCongestion * pVentFail * pSupFail,
-      estimatedFatalitiesN: Math.max(8, Math.round((baseIncap + 14) * busScale)),
+      id: 'et-04-bus-vent-ok',
+      label: 'Ônibus (30 MW) · Ventilação Vc atingida e evacuação assistida',
+      vehicleClass: 'Ônibus',
+      mitigationState: fffsActive ? 'Ventilação OK + FFFS' : 'Ventilação OK',
+      annualFrequency: fBus * pVentOk * pExitOk,
+      baselineFrequency: fBus * 0.4,
+      estimatedFatalitiesN: Math.max(2, Math.round((abmIncap * 0.35 + 2) * busScale * spacingPenalty)),
     },
     {
-      id: 'b5-dg-catastrophic',
+      id: 'et-05-bus-cong-fail',
+      label: 'Ônibus (30 MW) · Congestionamento + falha ventilação/pressurização',
+      vehicleClass: 'Ônibus',
+      mitigationState: 'Falha Ventilação / Saídas',
+      annualFrequency: fBus * (pVentFail + pVentOk * pExitFail),
+      baselineFrequency: fBus * 0.6,
+      estimatedFatalitiesN: Math.max(10, Math.round((abmIncap + 12) * busScale * marginDeficitFactor * spacingPenalty)),
+    },
+    {
+      id: 'et-06-hgv-sup',
+      label: 'HGV (50–150 MW) · FFFS ativo + controle de fumaça Vc',
+      vehicleClass: 'HGV Carga',
+      mitigationState: fffsActive ? 'FFFS Ativo + Vc OK' : 'Vc OK (Sem FFFS)',
+      annualFrequency: fHgv * pVentOk * (fffsActive ? pSupOk : 0.35),
+      baselineFrequency: fHgv * 0.2,
+      estimatedFatalitiesN: Math.max(1, Math.round((abmIncap * 0.3 + 2) * spacingPenalty)),
+    },
+    {
+      id: 'et-07-hgv-unsup-ok',
+      label: 'HGV (50–150 MW) · Sem supressão eficaz, ventilação Vc operacional',
+      vehicleClass: 'HGV Carga',
+      mitigationState: 'Vc OK / Sem Supressão',
+      annualFrequency: fHgv * pFreeFlow * pVentOk * (fffsActive ? pSupFail : 0.65),
+      baselineFrequency: fHgv * pFreeFlow * 0.8,
+      estimatedFatalitiesN: Math.max(4, Math.round((abmIncap * 0.6 + 5) * marginDeficitFactor * spacingPenalty)),
+    },
+    {
+      id: 'et-08-hgv-cong-fail',
+      label: 'HGV Severo · Congestionamento + perda de controle de fumaça',
+      vehicleClass: 'HGV Carga',
+      mitigationState: 'Falha Ventilação + Sem Supressão',
+      annualFrequency: fHgv * pCongestion * (pVentFail + pVentOk * pSupFail * pExitFail),
+      baselineFrequency: fHgv * pCongestion * 0.65,
+      estimatedFatalitiesN: Math.max(16, Math.round((abmIncap + 18) * busScale * marginDeficitFactor * spacingPenalty)),
+    },
+    {
+      id: 'et-09-hgv-multi',
+      label: 'Incêndio Múltiplo / Propagação entre veículos sem FFFS',
+      vehicleClass: 'Tanque/Múltiplo',
+      mitigationState: 'Propagação + Falha Múltipla',
+      annualFrequency: fHgv * pCongestion * (fffsActive ? 0.04 * pSupFail : 0.14) * (pVentFail + 0.08),
+      baselineFrequency: fHgv * pCongestion * 0.15,
+      estimatedFatalitiesN: Math.max(28, Math.round((abmIncap + 28) * busScale * spacingPenalty)),
+    },
+    {
+      id: 'et-10-dg-tanker',
       label: config.qra.dangerousGoodsAllowed
-        ? 'Carga Perigosa (BLEVE / Pool Fire) · Congestionamento'
-        : 'Incêndio Múltiplo / Propagação Extrema · Falha Múltipla',
+        ? 'Carga Perigosa / Tanque (200 MW · BLEVE / Pool Fire) em fila'
+        : 'Evento Extremo Residual de Alta Severidade (Colapso localizado / Flash)',
+      vehicleClass: 'Tanque/Múltiplo',
+      mitigationState: config.qra.dangerousGoodsAllowed ? 'Tráfego ADR/MOPP Permitido' : 'Restrição ADR Ativa',
       annualFrequency: config.qra.dangerousGoodsAllowed
-        ? fDg * pCongestion
-        : fHgv * pCongestion * 0.05 * pVentFail,
-      estimatedFatalitiesN: config.qra.dangerousGoodsAllowed ? Math.round(35 * busScale) : Math.round(22 * busScale),
+        ? fDg * (pCongestion * 0.75 + pFreeFlow * pVentFail)
+        : fHgv * 0.006 * pVentFail,
+      baselineFrequency: config.qra.dangerousGoodsAllowed ? fDg * 0.85 : fHgv * 0.03,
+      estimatedFatalitiesN: config.qra.dangerousGoodsAllowed
+        ? Math.max(45, Math.round(55 * busScale * spacingPenalty))
+        : Math.max(35, Math.round(38 * busScale)),
     },
-  ].filter((b) => b.annualFrequency > 0);
+  ];
 
-  const potentialLossOfLifeYear = eventTreeBranches.reduce(
+  const potentialLossOfLifeYear = rawBranches.reduce(
     (sum, b) => sum + b.annualFrequency * b.estimatedFatalitiesN,
     0
   );
+  const baselinePllYear = rawBranches.reduce(
+    (sum, b) => sum + b.baselineFrequency * b.estimatedFatalitiesN,
+    0
+  );
+  const riskReductionPct =
+    baselinePllYear > 0
+      ? Number(Math.max(0, ((baselinePllYear - potentialLossOfLifeYear) / baselinePllYear) * 100).toFixed(1))
+      : 0;
 
-  // Build cumulative F(>= N) at standard N bins
-  const nBins = [1, 2, 5, 10, 20, 50];
+  const eventTreeBranches = rawBranches.map((b) => {
+    const contrib = b.annualFrequency * b.estimatedFatalitiesN;
+    return {
+      id: b.id,
+      label: b.label,
+      vehicleClass: b.vehicleClass,
+      mitigationState: b.mitigationState,
+      annualFrequency: Number(b.annualFrequency.toExponential(3)),
+      estimatedFatalitiesN: b.estimatedFatalitiesN,
+      expectedPllContribution: Number(contrib.toExponential(3)),
+      pllSharePct:
+        potentialLossOfLifeYear > 0
+          ? Number(((contrib / potentialLossOfLifeYear) * 100).toFixed(1))
+          : 0,
+    };
+  });
+
+  // Detailed 12-bin cumulative F-N curve (Mitigated vs Unmitigated Baseline)
+  const nBins = [1, 2, 3, 5, 8, 10, 15, 20, 30, 50, 75, 100];
   const fnCurve = nBins.map((nVal) => {
-    const cumFreq = eventTreeBranches
+    const cumFreq = rawBranches
       .filter((b) => b.estimatedFatalitiesN >= nVal)
       .reduce((acc, b) => acc + b.annualFrequency, 0);
-    // PIARC / European ALARP reference per tunnel-year (slope -1 to -2)
+    const baseFreq = rawBranches
+      .filter((b) => b.estimatedFatalitiesN >= nVal)
+      .reduce((acc, b) => acc + b.baselineFrequency, 0);
+    // PIARC / European ALARP reference per tunnel-year (slope -1.5 in log-log)
     const alarpUpperLimit = 1e-2 / Math.pow(nVal, 1.5);
     const alarpLowerLimit = 1e-4 / Math.pow(nVal, 1.5);
     return {
       nFatalities: nVal,
       cumulativeFrequency: Number(cumFreq.toExponential(3)),
+      baselineFrequency: Number(baseFreq.toExponential(3)),
       alarpUpperLimit: Number(alarpUpperLimit.toExponential(3)),
       alarpLowerLimit: Number(alarpLowerLimit.toExponential(3)),
     };
@@ -377,6 +501,136 @@ export function computeProtectionAndRiskAnalysis(
     : aboveLower
     ? 'ALARP'
     : 'ACCEPTABLE';
+
+  // NFPA 502 Tunnel Category Classification (Ch. 7 / Table 7.2)
+  let nfpa502Category: ProtectionAndRiskResult['qra']['nfpa502Category'] = 'D';
+  let nfpa502CategoryRationale = '';
+  if (geometry.lengthM < 90) {
+    nfpa502Category = 'X';
+    nfpa502CategoryRationale = 'Extensão < 90 m: Categoria X (NFPA 502).';
+  } else if (geometry.lengthM < 240) {
+    nfpa502Category = 'A';
+    nfpa502CategoryRationale = 'Extensão 90–240 m: Categoria A (NFPA 502).';
+  } else if (geometry.lengthM < 300) {
+    nfpa502Category = 'B';
+    nfpa502CategoryRationale = 'Extensão 240–300 m: Categoria B (NFPA 502).';
+  } else if (geometry.lengthM < 1000) {
+    nfpa502Category = config.qra.aadtVehiclesDay > 25000 || config.qra.dangerousGoodsAllowed ? 'D' : 'C';
+    nfpa502CategoryRationale =
+      nfpa502Category === 'D'
+        ? 'Extensão 300–1000 m com TMDA > 25.000 ou cargas perigosas: elevada para Categoria D (NFPA 502).'
+        : 'Extensão 300–1000 m: Categoria C (NFPA 502).';
+  } else {
+    nfpa502Category = 'D';
+    nfpa502CategoryRationale = 'Extensão >= 1.000 m: Categoria D (nível máximo de exigência NFPA 502).';
+  }
+
+  const requiresFullControls = nfpa502Category === 'C' || nfpa502Category === 'D';
+  const nfpa502Checks: ProtectionAndRiskResult['qra']['nfpa502Checks'] = [
+    {
+      id: 'nfpa-egress-spacing',
+      clause: 'NFPA 502 §7.16.6',
+      requirement: 'Espaçamento máximo entre saídas de emergência / cross-passages',
+      measuredValue: `${egressSpacingM.toFixed(0)} m`,
+      targetCriterion: requiresFullControls ? '<= 300 m (recomendado <= 250 m)' : 'Rotas até portais',
+      status: !requiresFullControls || egressSpacingM <= 250 ? 'PASS' : egressSpacingM <= 300 ? 'WARNING' : 'FAIL',
+      mitigation:
+        egressSpacingM > 300
+          ? 'Inserir galerias transversais ou áreas de refúgio intermediárias para limitar caminhamento <= 300 m.'
+          : 'Conforme com limite máximo normativo.',
+    },
+    {
+      id: 'nfpa-critical-velocity',
+      clause: 'NFPA 502 §11.4 & Anexo D',
+      requirement: 'Controle de fumaça / Velocidade crítica longitudinal (Back-layering = 0 m)',
+      measuredValue: `V_imp = ${ventilation.imposedVelocityMs.toFixed(2)} m/s vs Vc = ${ventilation.recommendedVcMs.toFixed(2)} m/s`,
+      targetCriterion: 'V_imp >= Vc recomendada',
+      status: ventilation.backlayeringControlled ? 'PASS' : requiresFullControls ? 'FAIL' : 'WARNING',
+      mitigation: ventilation.backlayeringControlled
+        ? 'Back-layering controlado para o incêndio de projeto.'
+        : `Elevar velocidade imposta para >= ${ventilation.recommendedVcMs.toFixed(2)} m/s ou ativar extração pontual.`,
+    },
+    {
+      id: 'nfpa-tenability',
+      clause: 'NFPA 502 Anexo B (ASET/RSET & FED)',
+      requirement: 'Tenabilidade nas rotas de fuga durante evacuação (RSET95 < ASET)',
+      measuredValue: `RSET95=${evacuation.rset95PctS.toFixed(0)}s / ASET=${evacuation.asetMinMZoneS.toFixed(0)}s · FED=${evacuation.maxFedObserved.toFixed(3)}`,
+      targetCriterion: 'ASET > RSET95 e FED < 0.30',
+      status:
+        evacuation.tenableForAll && evacuation.maxFedObserved < 0.3
+          ? 'PASS'
+          : evacuation.incapacitatedCount === 0
+          ? 'WARNING'
+          : 'FAIL',
+      mitigation:
+        evacuation.tenableForAll && evacuation.maxFedObserved < 0.3
+          ? 'Margem de segurança positiva e dose tóxica abaixo do limiar conservador.'
+          : 'Reduzir tempo de detecção/alarme, ampliar largura de saída ou reforçar extração de fumaça.',
+    },
+    {
+      id: 'nfpa-structural',
+      clause: 'NFPA 502 §7.3 (Curva RWS / EN 1992-1-2)',
+      requirement: 'Proteção estrutural contra incêndio severo e controle de spalling',
+      measuredValue: `T_armadura=${maxRebarTempC} °C · Spalling ${spallingRisk}`,
+      targetCriterion: 'T_armadura <= 300–500 °C e Spalling LOW',
+      status:
+        spallingRisk === 'HIGH'
+          ? 'FAIL'
+          : spallingRisk === 'MODERATE' || maxRebarTempC > 500
+          ? 'WARNING'
+          : 'PASS',
+      mitigation:
+        spallingRisk === 'LOW' && maxRebarTempC <= 500
+          ? 'Revestimento atende aos limites térmicos de integridade estrutural.'
+          : 'Adotar concreto com fibras de polipropileno (>= 2 kg/m³) ou placa passiva corta-fogo.',
+    },
+    {
+      id: 'nfpa-power-redundancy',
+      clause: 'NFPA 502 Cap. 12 & Redundância N+1',
+      requirement: 'Alimentação elétrica dupla, backup de emergência e reserva de ventilação',
+      measuredValue: `${ventilationAvailabilityPct}% disp. · ${singlePointsOfFailure.length} SPOF`,
+      targetCriterion: '0 SPOF críticos e dupla alimentação',
+      status:
+        singlePointsOfFailure.length === 0
+          ? 'PASS'
+          : config.redundancy.dualPowerSupply
+          ? 'WARNING'
+          : 'FAIL',
+      mitigation:
+        singlePointsOfFailure.length === 0
+          ? 'Sistemas críticos com redundância N+1 verificada.'
+          : singlePointsOfFailure[0],
+    },
+    {
+      id: 'nfpa-qra-alarp',
+      clause: 'NFPA 502 §4.3 / PIARC QRA F-N',
+      requirement: 'Avaliação Quantitativa de Risco Social (Curva F-N vs Critério ALARP)',
+      measuredValue: `PLL=${potentialLossOfLifeYear.toExponential(2)} fat/ano · ${riskClassification}`,
+      targetCriterion: 'Curva F-N abaixo do limite superior ALARP',
+      status:
+        riskClassification === 'ACCEPTABLE'
+          ? 'PASS'
+          : riskClassification === 'ALARP'
+          ? 'WARNING'
+          : 'FAIL',
+      mitigation:
+        riskClassification === 'UNACCEPTABLE'
+          ? 'Reduzir frequência/consequência: implantar FFFS, restringir cargas perigosas em horário de pico ou adicionar saídas.'
+          : 'Risco dentro da região tolerável/ALARP; manter medidas de mitigação monitoradas.',
+    },
+  ];
+
+  const hasFail = nfpa502Checks.some((c) => c.status === 'FAIL');
+  const hasWarn = nfpa502Checks.some((c) => c.status === 'WARNING');
+  const nfpa502ComplianceStatus: ProtectionAndRiskResult['qra']['nfpa502ComplianceStatus'] = hasFail
+    ? 'NON_COMPLIANT'
+    : hasWarn
+    ? 'CONDITIONAL_ALARP'
+    : 'COMPLIANT';
+
+  const individualRiskPer100MVehKm =
+    annualVehKm > 0 ? Number(((potentialLossOfLifeYear / annualVehKm) * 1e8).toFixed(3)) : 0;
+  const pllPerKmYear = Number((potentialLossOfLifeYear / lenKm).toFixed(5));
 
   return {
     fffs: {
@@ -415,18 +669,24 @@ export function computeProtectionAndRiskAnalysis(
     },
     qra: {
       baseAnnualFireFrequency: Number(baseAnnualFireFrequency.toFixed(5)),
-      potentialLossOfLifeYear: Number(potentialLossOfLifeYear.toFixed(5)),
+      potentialLossOfLifeYear: Number(potentialLossOfLifeYear.toExponential(3)),
+      baselinePllYear: Number(baselinePllYear.toExponential(3)),
+      riskReductionPct,
+      individualRiskPer100MVehKm,
+      pllPerKmYear,
       riskClassification,
-      eventTreeBranches: eventTreeBranches.map((b) => ({
-        ...b,
-        annualFrequency: Number(b.annualFrequency.toExponential(3)),
-      })),
+      nfpa502Category,
+      nfpa502CategoryRationale,
+      nfpa502ComplianceStatus,
+      nfpa502Checks,
+      eventTreeBranches,
       fnCurve,
       provenance: 'ESTIMATED',
       assumptions: [
-        'Taxas base de incêndio por veículos·km calibradas por faixa PIARC/OECD (1,5×10⁻⁸ passeio; 6,0×10⁻⁸ HGV por veíc·km).',
-        'Consequências N acopladas à saída de incapacitação/ASET-RSET da simulação ABM do cenário ativo.',
-        'Limites ALARP exibidos como critério de referência social anual por túnel (inclinação -1,5 em gráfico log-log).',
+        'Taxas base de incêndio calibradas por referências PIARC/OECD (1,5×10⁻⁸ passeio; 3,8×10⁻⁸ ônibus; 6,0×10⁻⁸ HGV por veíc·km).',
+        'Árvore de eventos de 10 ramos combinando classe veicular, congestionamento, disponibilidade de ventilação Vc, FFFS e pressurização de saídas.',
+        'Consequências N acopladas à incapacitação Purser FED, margem ASET/RSET e penalidade de espaçamento de saídas (> 300 m).',
+        'Curva F-N comparada simultaneamente com cenário base não mitigado e limites ALARP (inclinação -1,5 em escala log-log) + auditoria NFPA 502 (Categorias X–D).',
       ],
     },
   };

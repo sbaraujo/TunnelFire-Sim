@@ -186,11 +186,19 @@ test('ProtectionAndRiskEngine: FFFS, Alpert detection, 1D thermal conduction, SP
   assert.ok(stdRes.detection.estimatedDetectionTimeS < 250);
   assert.ok(stdRes.redundancy.singlePointsOfFailure.length >= 2);
   assert.ok(stdRes.qra.potentialLossOfLifeYear > 0);
+  assert.ok(stdRes.qra.baselinePllYear >= stdRes.qra.potentialLossOfLifeYear);
+  assert.equal(stdRes.qra.eventTreeBranches.length, 10);
+  assert.equal(stdRes.qra.fnCurve.length, 12);
+  assert.ok(['X', 'A', 'B', 'C', 'D'].includes(stdRes.qra.nfpa502Category));
+  assert.equal(stdRes.qra.nfpa502Checks.length, 6);
 
-  // Cumulative F-N curve must be non-increasing with N
+  // Cumulative F-N curve (both mitigated and baseline) must be non-increasing with N
   for (let i = 1; i < stdRes.qra.fnCurve.length; i++) {
     assert.ok(
       stdRes.qra.fnCurve[i].cumulativeFrequency <= stdRes.qra.fnCurve[i - 1].cumulativeFrequency
+    );
+    assert.ok(
+      stdRes.qra.fnCurve[i].baselineFrequency <= stdRes.qra.fnCurve[i - 1].baselineFrequency
     );
   }
 });

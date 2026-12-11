@@ -199,10 +199,10 @@ export async function buildEngineeringDocxBuffer(
               ]
             : []),
 
-          // Section 5: Protection & QRA
+          // Section 5: Protection & Structural 1D
           ...(protection
             ? [
-                buildSectionTitle('5. Proteção (FFFS), Detecção, Estrutural 1D e QRA (Curva F-N)'),
+                buildSectionTitle('5. Proteção (FFFS), Detecção e Resistência Estrutural 1D'),
                 new Table({
                   width: { size: 100, type: WidthType.PERCENTAGE },
                   rows: [
@@ -211,7 +211,59 @@ export async function buildEngineeringDocxBuffer(
                     makeTableRow(['Detecção (Alpert Ceiling Jet)', `${protection.detection.estimatedDetectionTimeS} s (${protection.detection.hrrAtDetectionMw} MW)`, protection.detection.provenance]),
                     makeTableRow(['Estrutural 1D — Armadura Máx. / Spalling', `${protection.structural.maxRebarTempC} °C (Superfície ${protection.structural.maxSurfaceTempC} °C) · Spalling ${protection.structural.spallingRisk}`, protection.structural.provenance]),
                     makeTableRow(['Disponibilidade / Redundância', `${protection.redundancy.ventilationAvailabilityPct}% (${protection.redundancy.kOutOfNStatus})`, protection.redundancy.provenance]),
-                    makeTableRow(['QRA — PLL / Classe Social F-N', `${protection.qra.potentialLossOfLifeYear.toExponential(2)} fat/ano · ${protection.qra.riskClassification}`, protection.qra.provenance]),
+                  ],
+                }),
+
+                buildSectionTitle(
+                  `6. Risco Quantitativo (QRA · Curva F-N) e Conformidade NFPA 502 (Categoria ${protection.qra.nfpa502Category})`
+                ),
+                new Paragraph({
+                  spacing: { after: 120 },
+                  children: [
+                    new TextRun({
+                      text: `Frequência Base: ${protection.qra.baseAnnualFireFrequency} inc./ano | PLL Mitigado: ${protection.qra.potentialLossOfLifeYear.toExponential(2)} fat/ano (Redução de ${protection.qra.riskReductionPct}% vs. base ${protection.qra.baselinePllYear.toExponential(2)}) | Classe F-N: ${protection.qra.riskClassification} | Status NFPA 502: ${protection.qra.nfpa502ComplianceStatus}.`,
+                      size: 20,
+                    }),
+                  ],
+                }),
+                new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  rows: [
+                    makeTableRow(['N ≥ Fatalidades', 'F Mitigada (1/ano)', 'F Base Sem Mitigação', 'Limite Sup. ALARP', 'Limite Inf. ALARP'], true),
+                    ...protection.qra.fnCurve.map((pt) =>
+                      makeTableRow([
+                        `N ≥ ${pt.nFatalities}`,
+                        pt.cumulativeFrequency.toExponential(2),
+                        pt.baselineFrequency.toExponential(2),
+                        pt.alarpUpperLimit.toExponential(2),
+                        pt.alarpLowerLimit.toExponential(2),
+                      ])
+                    ),
+                  ],
+                }),
+                new Paragraph({
+                  spacing: { before: 140, after: 80 },
+                  children: [
+                    new TextRun({
+                      text: 'Matriz de Auditoria Normativa NFPA 502:',
+                      bold: true,
+                      color: '0A2540',
+                      size: 22,
+                    }),
+                  ],
+                }),
+                new Table({
+                  width: { size: 100, type: WidthType.PERCENTAGE },
+                  rows: [
+                    makeTableRow(['Cláusula / Requisito', 'Valor Medido', 'Critério Alvo', 'Status'], true),
+                    ...protection.qra.nfpa502Checks.map((chk) =>
+                      makeTableRow([
+                        `${chk.clause} — ${chk.requirement}`,
+                        chk.measuredValue,
+                        chk.targetCriterion,
+                        chk.status,
+                      ])
+                    ),
                   ],
                 }),
               ]
@@ -326,16 +378,41 @@ export function buildEngineeringXlsxBuffer(bundle: EngineeringReportBundle): Uin
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(agentRows), 'Evacuacao_Agentes');
   }
 
-  // Sheet 5: QRA F-N Curve & Structural Profile
+  // Sheet 5: QRA F-N Curve, NFPA 502 & Structural Profile
   if (protection) {
     const qraRows: Array<Array<string | number>> = [
-      ['Curva F-N (Frequência Acumulada Anual vs. Fatalidades N)'],
-      ['N_Fatalidades', 'F_Acumulada_Projeto', 'Limite_Superior_ALARP', 'Limite_Inferior_ALARP'],
+      ['Curva F-N Detalhada (Frequência Acumulada Anual vs. Fatalidades N)'],
+      [
+        'Categoria_NFPA_502',
+        protection.qra.nfpa502Category,
+        'Status_NFPA_502',
+        protection.qra.nfpa502ComplianceStatus,
+        'Reducao_Risco_%',
+        protection.qra.riskReductionPct,
+      ],
+      [
+        'N_Fatalidades',
+        'F_Mitigada_Projeto',
+        'F_Base_Sem_Mitigacao',
+        'Limite_Superior_ALARP',
+        'Limite_Inferior_ALARP',
+      ],
       ...protection.qra.fnCurve.map((pt) => [
         pt.nFatalities,
         pt.cumulativeFrequency,
+        pt.baselineFrequency,
         pt.alarpUpperLimit,
         pt.alarpLowerLimit,
+      ]),
+      [],
+      ['Auditoria Normativa NFPA 502'],
+      ['Clausula', 'Requisito', 'Valor_Medido', 'Criterio_Alvo', 'Status'],
+      ...protection.qra.nfpa502Checks.map((chk) => [
+        chk.clause,
+        chk.requirement,
+        chk.measuredValue,
+        chk.targetCriterion,
+        chk.status,
       ]),
       [],
       ['Perfil Térmico Estrutural 1D (Profundidade no Concreto)'],

@@ -418,11 +418,11 @@ export function EngineeringDossier({
           </div>
         )}
         {protection && (
-          <div>
-            <h3 className="text-sm font-semibold text-[#0A2540] mb-2">
-              5. Proteção Ativa (FFFS), Detecção, Estrutural e QRA
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#0A2540]">
+              5. Proteção Ativa (FFFS), Detecção, Estrutural, QRA (F-N) e NFPA 502
             </h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
               <div className="border border-slate-200 rounded p-2.5">
                 <div className="text-slate-500">FFFS / Redução HRR Est.</div>
                 <div className="font-mono tabular-nums font-semibold text-[#0A2540] mt-0.5">
@@ -442,11 +442,42 @@ export function EngineeringDossier({
                 </div>
               </div>
               <div className="border border-slate-200 rounded p-2.5">
-                <div className="text-slate-500">QRA · PLL / Classe F-N</div>
+                <div className="text-slate-500">QRA · PLL / Redução</div>
                 <div className="font-mono tabular-nums font-semibold text-[#0A2540] mt-0.5">
-                  {protection.qra.potentialLossOfLifeYear.toExponential(2)} · {protection.qra.riskClassification}
+                  {protection.qra.potentialLossOfLifeYear.toExponential(2)} (-{protection.qra.riskReductionPct}%)
                 </div>
               </div>
+              <div className="border border-slate-200 rounded p-2.5">
+                <div className="text-slate-500">NFPA 502 · Classe F-N</div>
+                <div className="font-mono tabular-nums font-semibold text-[#0A2540] mt-0.5">
+                  Cat. {protection.qra.nfpa502Category} · {protection.qra.nfpa502ComplianceStatus}
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                    <th className="py-1.5 pr-3 font-medium">Cláusula NFPA 502</th>
+                    <th className="py-1.5 pr-3 font-medium">Medido</th>
+                    <th className="py-1.5 pr-3 font-medium">Critério</th>
+                    <th className="py-1.5 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {protection.qra.nfpa502Checks.map((chk) => (
+                    <tr key={chk.id}>
+                      <td className="py-1.5 pr-3 font-medium text-[#0A2540]">
+                        {chk.clause} — {chk.requirement}
+                      </td>
+                      <td className="py-1.5 pr-3 font-mono tabular-nums text-slate-700">{chk.measuredValue}</td>
+                      <td className="py-1.5 pr-3 text-slate-600">{chk.targetCriterion}</td>
+                      <td className="py-1.5 font-mono font-semibold">{chk.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

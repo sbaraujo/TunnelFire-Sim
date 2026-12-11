@@ -91,18 +91,58 @@ html.theme-dark .hover\:bg-slate-50:hover {
 }
 
 @media print {
-  html.theme-dark body,
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  html.theme-dark,
+  html.theme-dark body {
+    background-color: #FFFFFF !important;
+    color: #0A2540 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
   html.theme-dark .bg-white,
+  html.theme-dark .bg-slate-50,
   html.theme-dark .bg-\[\#F8FAFC\] {
     background-color: #FFFFFF !important;
     color: #0A2540 !important;
   }
+
+  html.theme-dark .text-\[\#0A2540\],
+  html.theme-dark .text-slate-700,
+  html.theme-dark .text-slate-600 {
+    color: #0A2540 !important;
+  }
+
+  html.theme-dark .text-slate-500 {
+    color: #475569 !important;
+  }
+
+  html.theme-dark .border-slate-200,
+  html.theme-dark .border-slate-300 {
+    border-color: #CBD5E1 !important;
+  }
+
   aside,
   .no-print {
     display: none !important;
   }
+
   main {
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  table,
+  svg,
+  .rounded-lg {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

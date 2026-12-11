@@ -513,16 +513,37 @@ export interface ProtectionAndRiskResult {
   qra: {
     baseAnnualFireFrequency: number;
     potentialLossOfLifeYear: number;
+    baselinePllYear: number;
+    riskReductionPct: number;
+    individualRiskPer100MVehKm: number;
+    pllPerKmYear: number;
     riskClassification: 'ACCEPTABLE' | 'ALARP' | 'UNACCEPTABLE';
+    nfpa502Category: 'X' | 'A' | 'B' | 'C' | 'D';
+    nfpa502CategoryRationale: string;
+    nfpa502ComplianceStatus: 'COMPLIANT' | 'CONDITIONAL_ALARP' | 'NON_COMPLIANT';
+    nfpa502Checks: Array<{
+      id: string;
+      clause: string;
+      requirement: string;
+      measuredValue: string;
+      targetCriterion: string;
+      status: 'PASS' | 'WARNING' | 'FAIL';
+      mitigation: string;
+    }>;
     eventTreeBranches: Array<{
       id: string;
       label: string;
+      vehicleClass: 'Passeio/BEV' | 'Ônibus' | 'HGV Carga' | 'Tanque/Múltiplo';
+      mitigationState: string;
       annualFrequency: number;
       estimatedFatalitiesN: number;
+      expectedPllContribution: number;
+      pllSharePct: number;
     }>;
     fnCurve: Array<{
       nFatalities: number;
       cumulativeFrequency: number;
+      baselineFrequency: number;
       alarpUpperLimit: number;
       alarpLowerLimit: number;
     }>;

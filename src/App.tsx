@@ -46,6 +46,7 @@ import {
   computeProtectionAndRiskAnalysis,
   DEFAULT_PROTECTION_AND_RISK_CONFIG,
 } from './core/protectionAndRiskEngine.ts';
+import { buildEngineeringDocxBuffer } from './core/reportExporters.ts';
 import type {
   CadImportResult,
   CrossSectionShape,
@@ -277,6 +278,41 @@ export default function App() {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleExportDocxReport = async () => {
+    if (!activeProject || !geoMetrics || !activeScenario || !fireCurve || !ventilation) {
+      return;
+    }
+    try {
+      const bytes = await buildEngineeringDocxBuffer({
+        project: activeProject,
+        metrics: geoMetrics,
+        scenario: activeScenario,
+        fireCurve,
+        ventilation,
+        evacuation: evacuationResult ?? undefined,
+        protection: protectionResult ?? undefined,
+      });
+      const blob = new Blob([bytes.buffer as ArrayBuffer], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${activeProject.code}_Relatorio_Engenharia.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback({
+        type: 'ok',
+        text: `Relatório DOCX (${activeProject.code}_Relatorio_Engenharia.docx) exportado com QRA F-N e matriz NFPA 502.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Falha ao gerar relatório DOCX.',
+      });
     }
   };
 
@@ -1706,6 +1742,7 @@ export default function App() {
                   config={protectionConfig}
                   onChangeConfig={updateProtectionConfig}
                   result={protectionResult}
+                  onExportDocx={handleExportDocxReport}
                 />
               )}
 
