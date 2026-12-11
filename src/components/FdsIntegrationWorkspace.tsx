@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Cpu, Download, Play, RefreshCw, Terminal, Upload } from 'lucide-react';
+import { safeFetchJson } from '../core/clientRepository.ts';
 import {
   estimateComputationalCost,
   generateFdsInputFile,
@@ -84,12 +85,17 @@ export function FdsIntegrationWorkspace({
   );
 
   const refreshEnvStatus = async () => {
-    try {
-      const res = await fetch('/api/fds/status');
-      const data = await res.json();
-      setEnvInfo(data);
-    } catch {
-      setEnvInfo(null);
+    const res = await safeFetchJson<FdsEnvInfo>('/api/fds/status');
+    if (res.ok) {
+      setEnvInfo(res.data);
+    } else {
+      setEnvInfo({
+        fdsInstalled: false,
+        binaryPath: null,
+        versionOutput: null,
+        jobsBaseDir: 'Modo Web Estático (Baixe o .fds para executar localmente)',
+        jobs: [],
+      });
     }
   };
 
@@ -101,13 +107,9 @@ export function FdsIntegrationWorkspace({
   useEffect(() => {
     if (!activeJob || activeJob.status !== 'running') return;
     const timer = window.setInterval(async () => {
-      try {
-        const res = await fetch(`/api/fds/jobs/${activeJob.id}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.job) setActiveJob(data.job);
-      } catch {
-        // Ignore transient poll errors
+      const res = await safeFetchJson<{ job?: FdsJobStatus }>(`/api/fds/jobs/${activeJob.id}`);
+      if (res.ok && res.data.job) {
+        setActiveJob(res.data.job);
       }
     }, 2000);
     return () => window.clearInterval(timer);
@@ -117,7 +119,7 @@ export function FdsIntegrationWorkspace({
     setRunningReq(true);
     setRunnerError(null);
     try {
-      const res = await fetch('/api/fds/jobs', {
+      const res = await safeFetchJson<{ job: FdsJobStatus }>('/api/fds/jobs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -125,9 +127,14 @@ export function FdsIntegrationWorkspace({
           fdsInputText: fdsPreviewText,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Falha ao iniciar job FDS.');
-      setActiveJob(data.job);
+      if (!res.ok) {
+        throw new Error(
+          res.apiUnavailable
+            ? 'Execução local do NIST FDS indisponível em hospedagem web estática. Baixe o arquivo .fds acima e execute localmente no seu Windows.'
+            : res.error
+        );
+      }
+      setActiveJob(res.data.job);
       refreshEnvStatus();
     } catch (err) {
       setRunnerError(err instanceof Error ? err.message : 'Erro ao preparar execução FDS.');

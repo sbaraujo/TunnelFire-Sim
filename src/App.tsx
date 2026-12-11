@@ -37,6 +37,15 @@ import {
   VEHICLE_FIRE_CATALOG,
 } from './core/catalogs.ts';
 import {
+  createProjectWithFallback,
+  type DatabaseMeta,
+  downloadBackupWithFallback,
+  loadProjectsWithFallback,
+  restoreBackupWithFallback,
+  saveProjectWithFallback,
+  type StorageBackendMode,
+} from './core/clientRepository.ts';
+import {
   DEFAULT_EVACUATION_CONFIG,
   runEvacuationSimulation,
 } from './core/evacuationEngine.ts';
@@ -74,18 +83,12 @@ type WorkspaceTab =
   | 'manual'
   | 'database';
 
-interface DatabaseMeta {
-  filePath: string;
-  fileSizeBytes: number;
-  projectCount: number;
-  lastAuditAt: string | null;
-}
-
 export default function App() {
   const [projects, setProjects] = useState<EngineeringProject[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string>('');
   const [activeScenarioId, setActiveScenarioId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
+  const [storageMode, setStorageMode] = useState<StorageBackendMode>('sqlite-server');
   const [dbMeta, setDbMeta] = useState<DatabaseMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -129,22 +132,20 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/projects')
-      .then((res) => res.json())
-      .then((data) => {
+    loadProjectsWithFallback()
+      .then((res) => {
         if (!mounted) return;
-        const list: EngineeringProject[] = data.projects || [];
-        setProjects(list);
-        setDbMeta(data.database || null);
-        if (list.length > 0) {
-          setActiveProjectId(list[0].id);
-          setActiveScenarioId(list[0].scenarios[0]?.id || '');
+        setProjects(res.projects);
+        setDbMeta(res.database);
+        setStorageMode(res.mode);
+        if (res.projects.length > 0) {
+          setActiveProjectId(res.projects[0].id);
+          setActiveScenarioId(res.projects[0].scenarios[0]?.id || '');
         }
         setLoading(false);
       })
       .catch(() => {
         if (!mounted) return;
-        setFeedback({ type: 'err', text: 'Falha ao conectar ao repositório SQLite local.' });
         setLoading(false);
       });
     return () => {
@@ -258,19 +259,20 @@ export default function App() {
     setSaving(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/projects/${activeProject.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(activeProject),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao salvar.');
+      const saved = await saveProjectWithFallback(activeProject, storageMode);
       setProjects((prev) =>
-        prev.map((p) => (p.id === activeProject.id ? data.project : p))
+        prev.map((p) => (p.id === activeProject.id ? saved.project : p))
       );
-      setDbMeta(data.database || null);
+      setDbMeta(saved.database);
+      setStorageMode(saved.mode);
       setDirty(false);
-      setFeedback({ type: 'ok', text: 'Projeto gravado no banco SQLite local.' });
+      setFeedback({
+        type: 'ok',
+        text:
+          saved.mode === 'sqlite-server'
+            ? 'Projeto gravado no banco SQLite local.'
+            : 'Projeto gravado no armazenamento local do navegador.',
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -419,19 +421,20 @@ export default function App() {
     };
 
     try {
-      const res = await fetch('/api/projects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newProject),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      setProjects((prev) => [data.project, ...prev]);
-      setActiveProjectId(data.project.id);
-      setActiveScenarioId(data.project.scenarios[0].id);
-      setDbMeta(data.database || null);
+      const created = await createProjectWithFallback(newProject, storageMode);
+      setProjects((prev) => [created.project, ...prev]);
+      setActiveProjectId(created.project.id);
+      setActiveScenarioId(created.project.scenarios[0].id);
+      setDbMeta(created.database);
+      setStorageMode(created.mode);
       setDirty(false);
-      setFeedback({ type: 'ok', text: 'Novo projeto criado e persistido no SQLite.' });
+      setFeedback({
+        type: 'ok',
+        text:
+          created.mode === 'sqlite-server'
+            ? 'Novo projeto criado e persistido no SQLite.'
+            : 'Novo projeto criado e salvo no armazenamento local do navegador.',
+      });
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -568,20 +571,22 @@ export default function App() {
     setActiveScenarioId(clone.id);
   };
 
+  const handleDownloadBackup = async () => {
+    const exported = await downloadBackupWithFallback(projects, storageMode);
+    setFeedback({
+      type: 'ok',
+      text: `Backup (${exported.fileName}) gerado em formato ${exported.format.toUpperCase()}.`,
+    });
+  };
+
   const handleRestoreSqliteFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const arrayBuffer = await file.arrayBuffer();
-      const res = await fetch('/api/restore/sqlite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
-        body: arrayBuffer,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Arquivo inválido.');
+      const data = await restoreBackupWithFallback(file, storageMode);
       setProjects(data.projects || []);
       setDbMeta(data.database || null);
+      setStorageMode(data.mode);
       if (data.projects?.length > 0) {
         setActiveProjectId(data.projects[0].id);
         setActiveScenarioId(data.projects[0].scenarios[0]?.id || '');
@@ -589,7 +594,7 @@ export default function App() {
       setDirty(false);
       setFeedback({
         type: 'ok',
-        text: `Banco SQLite restaurado com ${data.projectCount} projeto(s).`,
+        text: `Backup restaurado com ${data.projectCount} projeto(s).`,
       });
     } catch (err) {
       setFeedback({
@@ -1802,13 +1807,16 @@ export default function App() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3 pt-2">
-                      <a
-                        href="/api/backup/sqlite"
+                      <button
+                        type="button"
+                        onClick={handleDownloadBackup}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0A2540] text-white rounded-md hover:bg-[#12365c] transition-colors whitespace-nowrap shrink-0"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        Baixar Backup .sqlite
-                      </a>
+                        {storageMode === 'sqlite-server'
+                          ? 'Baixar Backup .sqlite'
+                          : 'Baixar Backup .json'}
+                      </button>
 
                       <button
                         type="button"
@@ -1816,12 +1824,12 @@ export default function App() {
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-slate-300 text-[#0A2540] rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        Restaurar Arquivo .sqlite
+                        Restaurar Backup (.sqlite / .json)
                       </button>
                       <input
                         ref={restoreInputRef}
                         type="file"
-                        accept=".sqlite,.db"
+                        accept=".sqlite,.db,.json"
                         onChange={handleRestoreSqliteFile}
                         className="hidden"
                       />

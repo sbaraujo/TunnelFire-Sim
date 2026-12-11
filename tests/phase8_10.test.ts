@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import * as XLSX from 'xlsx';
+import { safeFetchJson } from '../src/core/clientRepository.ts';
 import {
   DEFAULT_EVACUATION_CONFIG,
   runEvacuationSimulation,
@@ -98,4 +99,31 @@ test('Assets & Phase 10 Packaging: splash screen, icon, and Electron configs exi
   assert.ok(
     builderCfg.win.icon.includes('homeworkdirartifactsimagine_images513514f1-e200-493e-818b-c92b8a-2_3dde8eb8.jpg')
   );
+});
+
+test('StaticHostingSafety: safeFetchJson never throws on empty 404 or HTML fallback (Netlify)', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    // Case 1: Empty 404 response body (causes "Unexpected end of JSON input" on naive .json())
+    globalThis.fetch = async () => new Response('', { status: 404 });
+    const emptyRes = await safeFetchJson('/api/projects');
+    assert.equal(emptyRes.ok, false);
+    if (!emptyRes.ok) {
+      assert.equal(emptyRes.apiUnavailable, true);
+    }
+
+    // Case 2: Netlify SPA fallback returning index.html with 200 OK
+    globalThis.fetch = async () =>
+      new Response('<!doctype html><html><body>SPA</body></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      });
+    const htmlRes = await safeFetchJson('/api/projects');
+    assert.equal(htmlRes.ok, false);
+    if (!htmlRes.ok) {
+      assert.equal(htmlRes.apiUnavailable, true);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
