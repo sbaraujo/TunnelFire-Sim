@@ -11,31 +11,46 @@ export const APP_ICON_PATH =
 export const SPLASH_IMAGE_PATH =
   '/assets/aistudio/professional-dark-themed-splash-screen_e8b75b3b.jpg';
 
+const SPLASH_DURATION_MS = 10_000;
+
+const LOADING_STAGES = [
+  { minPct: 0, label: 'Inicializando banco de dados SQLite local' },
+  { minPct: 20, label: 'Carregando geometria 2D/3D e catálogos normativos' },
+  { minPct: 40, label: 'Ativando motores de incêndio HRR e ventilação crítica' },
+  { minPct: 60, label: 'Preparando simulador de evacuação ABM e Purser FED' },
+  { minPct: 80, label: 'Calibrando integração NIST FDS, FFFS e QRA F-N (NFPA 502)' },
+  { minPct: 100, label: 'Sistema carregado e pronto para operação offline' },
+];
+
 export function SplashScreen({ ready, onDismiss }: SplashScreenProps) {
-  const [progress, setProgress] = useState(18);
+  const [elapsedMs, setElapsedMs] = useState(0);
 
   useEffect(() => {
-    const t1 = window.setTimeout(() => setProgress(54), 240);
-    const t2 = window.setTimeout(() => setProgress(86), 620);
-    const t3 = window.setTimeout(() => {
-      setProgress(100);
-    }, 1050);
+    const start = Date.now();
+    const timer = window.setInterval(() => {
+      const next = Math.min(SPLASH_DURATION_MS, Date.now() - start);
+      setElapsedMs(next);
+    }, 100);
 
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
+    return () => window.clearInterval(timer);
   }, []);
 
-  // Auto-enter smoothly once ready and progress reaches 100% (unless user already skipped)
+  const progress = Math.min(100, Math.round((elapsedMs / SPLASH_DURATION_MS) * 100));
+  const remainingSec = Math.max(0, Math.ceil((SPLASH_DURATION_MS - elapsedMs) / 1000));
+  const dots = '.'.repeat((Math.floor(elapsedMs / 400) % 3) + 1);
+
+  const stageLabel =
+    [...LOADING_STAGES].reverse().find((s) => progress >= s.minPct)?.label ??
+    LOADING_STAGES[0].label;
+
+  // Auto-enter once full 10 seconds have elapsed and data is ready
   useEffect(() => {
-    if (!ready || progress < 100) return;
-    const autoTimer = window.setTimeout(() => {
+    if (!ready || elapsedMs < SPLASH_DURATION_MS) return;
+    const doneTimer = window.setTimeout(() => {
       onDismiss();
-    }, 900);
-    return () => window.clearTimeout(autoTimer);
-  }, [ready, progress, onDismiss]);
+    }, 150);
+    return () => window.clearTimeout(doneTimer);
+  }, [ready, elapsedMs, onDismiss]);
 
   return (
     <div
@@ -47,9 +62,9 @@ export function SplashScreen({ ready, onDismiss }: SplashScreenProps) {
       <img
         src={SPLASH_IMAGE_PATH}
         alt="SYGMA Tunnel Fire & Evacuation Splash"
-        className="absolute inset-0 w-full h-full object-cover opacity-80"
+        className="absolute inset-0 w-full h-full object-cover opacity-85"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#050C16] via-[#050C16]/55 to-[#050C16]/75" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#050C16] via-[#050C16]/50 to-[#050C16]/70" />
 
       {/* Top Brand Header */}
       <div className="relative z-10 flex items-center justify-between px-8 py-6">
@@ -85,24 +100,45 @@ export function SplashScreen({ ready, onDismiss }: SplashScreenProps) {
           </p>
         </div>
 
-        <div className="bg-[#091526]/90 border border-white/15 rounded-lg p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums">
-            <span className="text-slate-200">
-              {ready && progress === 100
-                ? 'Motores analíticos, evacuação ABM e banco SQLite local prontos.'
-                : 'Carregando repositório SQLite local e motores de engenharia...'}
-            </span>
-            <span className="text-[#00B4D8] font-semibold">{progress}%</span>
+        <div className="bg-[#091526]/92 border border-white/15 rounded-lg p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <span className="inline-block w-2 h-2 rounded-full bg-[#00B4D8] animate-ping" />
+                <span>
+                  {ready && progress === 100
+                    ? 'Sistema carregado — iniciando estação de engenharia...'
+                    : `Sistema sendo carregado${dots}`}
+                </span>
+              </div>
+              <div className="text-xs font-mono text-slate-300">{stageLabel}</div>
+            </div>
+
+            <div className="text-right font-mono tabular-nums">
+              <div className="text-sm font-bold text-[#00B4D8]">{progress}%</div>
+              <div className="text-[11px] text-slate-400">
+                {remainingSec > 0 ? `Abertura em ${remainingSec}s` : 'Pronto'}
+              </div>
+            </div>
           </div>
 
-          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+          <div
+            className="relative w-full h-3 bg-white/10 rounded-full overflow-hidden border border-white/10"
+            role="progressbar"
+            aria-valuenow={progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Sistema sendo carregado"
+          >
             <div
-              className="h-full bg-[#00B4D8] transition-all duration-300"
+              className="relative h-full rounded-full bg-gradient-to-r from-[#0086A8] via-[#00B4D8] to-[#5CE1E6] transition-all duration-150 overflow-hidden"
               style={{ width: `${progress}%` }}
-            />
+            >
+              <div className="absolute inset-0 bg-white/25 animate-pulse" />
+            </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <span className="text-[11px] text-slate-400">
               Operação local offline · Banco SQLite · NFPA 502 · PIARC · ABNT NBR 15661 / 15981 · Diretiva 2004/54/CE
             </span>
@@ -111,7 +147,7 @@ export function SplashScreen({ ready, onDismiss }: SplashScreenProps) {
               onClick={onDismiss}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold bg-[#00B4D8] text-[#050C16] hover:bg-[#38C9E8] transition-colors shrink-0"
             >
-              Entrar na Plataforma
+              Entrar Agora
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -120,3 +156,4 @@ export function SplashScreen({ ready, onDismiss }: SplashScreenProps) {
     </div>
   );
 }
+

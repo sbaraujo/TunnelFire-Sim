@@ -601,21 +601,6 @@ export default function App() {
     }
   };
 
-  if (loading && showSplash) {
-    return <SplashScreen ready={false} onDismiss={() => setShowSplash(false)} />;
-  }
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-[#0A2540]">
-        <div className="text-center space-y-2">
-          <div className="text-sm font-semibold">SYGMA TUNNEL FIRE &amp; EVACUATION AI</div>
-          <div className="text-xs text-slate-500">Inicializando banco de dados SQLite local...</div>
-        </div>
-      </div>
-    );
-  }
-
   const navItems: Array<{ id: WorkspaceTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'overview', label: 'Visão Geral & 3D', icon: Box },
     { id: 'geometry', label: 'Geometria & CAD 2D', icon: Layers },
@@ -638,6 +623,15 @@ export default function App() {
       {showSplash && (
         <SplashScreen ready={!loading} onDismiss={() => setShowSplash(false)} />
       )}
+      {loading ? (
+        <div className="flex-1 min-h-screen flex items-center justify-center bg-[#F8FAFC] text-[#0A2540]">
+          <div className="text-center space-y-2">
+            <div className="text-sm font-semibold">SYGMA TUNNEL FIRE &amp; EVACUATION AI</div>
+            <div className="text-xs text-slate-500">Inicializando banco de dados SQLite local...</div>
+          </div>
+        </div>
+      ) : (
+        <>
       {/* Left Engineering Navigation Sidebar */}
       <aside className="w-64 shrink-0 bg-[#0A2540] text-white flex flex-col justify-between border-r border-[#081D33]">
         <div>
@@ -1866,6 +1860,8 @@ export default function App() {
           )}
         </main>
       </div>
+        </>
+      )}
     </div>
   );
 }
